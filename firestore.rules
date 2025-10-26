@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Components
+    match /components/{componentId} {
+      allow read: if true; // Public read access for all users
+      allow create, update, delete: if request.auth != null && request.auth.token.role == "admin"; // Admins manage components
+      // Allow stock updates only if the change reduces stock (e.g., for sales), restricted to admins
+      allow update: if request.auth != null &&
+        request.auth.token.role == "admin" &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock']) &&
+        request.resource.data.stock <= resource.data.stock;
+    }
+    // Customers (user profiles)
+    match /customers/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId; // Users manage their own profiles
+      allow read: if request.auth != null && (request.auth.token.role == "clerk" || request.auth.token.role == "manager"); // Managers/clerk can read all
+    }
+    // Orders
+    match /orders/{orderId} {
+      allow create: if request.auth != null;
+      allow read: if request.auth != null &&
+        (request.auth.uid == resource.data.userId ||
+         request.auth.token.role == "clerk" ||
+         request.auth.token.role == "manager");
+      allow update: if request.auth != null &&
+        (request.auth.token.role == "clerk" || request.auth.token.role == "manager");
+      allow delete: if false;
+    }
+  }
+}
